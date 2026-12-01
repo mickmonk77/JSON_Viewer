@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V9</title><style>
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V10</title><style>
 *{box-sizing:border-box;border-radius:2px}
 body{margin:0;height:100vh;display:flex;background:#0c120b;color:#d6d2b0;font:12px/1.4 Consolas,monospace}
 aside{width:310px;flex:none;transition:width .2s,padding .2s;overflow-y:auto;background:#121a10;border-right:1px solid #2b3a26;padding:8px}
@@ -35,7 +35,7 @@ const CAM={x:0,y:2,z:0,yaw:0,pitch:0,fov:55},SC=new Map(),st=t=>$('st').textCont
 function fit(c){c.width=c.clientWidth;c.height=c.clientHeight;return c.getContext('2d')}
 
 const GHP='<details id=ghp open><summary>GitHub access <span id=ghbadge></span></summary><label>Anamorph repo token</label><input type=password id=ghtok placeholder="ghp_... / github_pat_..." autocomplete=off style="width:100%"><p class=h id=ghst>Enter the token to load the object library from GitHub.</p><div id=ghpb></div><button class=s id=ghre>Reload library from GitHub</button><p class=h>The token and library files are cached in this browser; files are only re-downloaded when they change on GitHub (or press Reload). Fine-grained tokens need read access to the Anamorph repo (Contents: read).</p></details>';
-$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V9</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
+$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V10</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
 '<h3>Files</h3><label>Placement JSON ({"Objects":[...]})</label><input type=file id=js accept=".json">'+
 '<button class=s id=forget>Forget remembered library</button>'+
 '<h3>View</h3><label>Field of view<input type=number id=fov value=55 step=1></label><label>Eye height (Spot view)<input type=number id=eh value=1.7 step=.05></label><label>Ignore JSON scale (test)<input type=checkbox id=ig></label><label title="Draws each model origin with its X (red), Y up (green) and Z (blue) axes, and a yellow cross at the position written in the JSON">Show origins + axes<input type=checkbox id=og></label><label title="The library meshes come from the map editor, which stores them with Z negated compared with the game. Untick to compare">Mirror mesh Z (editor to game)<input type=checkbox id=mz checked></label><label title="Hides objects whose classname is not in the library (they otherwise show as magenta boxes)">Hide missing objects<input type=checkbox id=hm></label>'+
@@ -165,7 +165,8 @@ const K={};let raf=0,lt=0;
 function tick(t){const dt=Math.min(.1,(t-lt)/1000);lt=t;const sp=(K.sh?80:20)*dt,{f,r}=mkcam();let m=[0,0,0];
 if(K.w)m=m.map((v,i)=>v+f[i]);if(K.s)m=m.map((v,i)=>v-f[i]);if(K.d)m=m.map((v,i)=>v+r[i]);if(K.a)m=m.map((v,i)=>v-r[i]);if(K[' ']||K.q)m[1]+=1;if(K.z)m[1]-=1;
 CAM.x+=m[0]*sp;CAM.y+=m[1]*sp;CAM.z+=m[2]*sp;render();raf=Object.keys(K).some(k=>k!='sh'&&K[k])?requestAnimationFrame(tick):0}
-addEventListener('keydown',e=>{if(/INPUT|SELECT/.test(e.target.tagName))return;const k=e.key.toLowerCase();if(k=='escape'){for(const x in K)delete K[x];return}if(k=='h'){tgl();return}K.sh=e.shiftKey;if('wasdqz '.includes(k)&&k.length==1){K[k]=1;e.preventDefault();if(!raf){lt=performance.now();raf=requestAnimationFrame(tick)}}});
+addEventListener('change',e=>{const t=e.target;if(t.tagName=='SELECT'||(t.tagName=='INPUT'&&/^(checkbox|range|file|radio)$/i.test(t.type)))t.blur()});
+addEventListener('keydown',e=>{const tg=e.target;if(tg.tagName=='TEXTAREA'||(tg.tagName=='INPUT'&&/^(text|password|number|search|email|url)$/i.test(tg.type||'text')))return;if(/INPUT|SELECT|BUTTON/.test(tg.tagName)&&tg.blur)tg.blur();const k=e.key.toLowerCase();if(k=='escape'){for(const x in K)delete K[x];return}if(k=='h'){tgl();return}K.sh=e.shiftKey;if('wasdqz '.includes(k)&&k.length==1){K[k]=1;e.preventDefault();if(!raf){lt=performance.now();raf=requestAnimationFrame(tick)}}});
 addEventListener('keyup',e=>{delete K[e.key.toLowerCase()];K.sh=e.shiftKey});addEventListener('blur',()=>{for(const x in K)delete K[x]});
 {const cv=$('cv');let dr=null;cv.addEventListener('pointerdown',e=>{dr=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
 cv.addEventListener('pointermove',e=>{if(!dr)return;CAM.yaw+=(e.clientX-dr[0])*.005;CAM.pitch=Math.max(-1.55,Math.min(1.55,CAM.pitch-(e.clientY-dr[1])*.005));dr=[e.clientX,e.clientY];render()});
