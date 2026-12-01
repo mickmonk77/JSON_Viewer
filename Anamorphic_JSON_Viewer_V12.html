@@ -1,0 +1,337 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V12</title><style>
+*{box-sizing:border-box;border-radius:2px}
+body{margin:0;height:100vh;display:flex;background:#0c120b;color:#d6d2b0;font:12px/1.4 Consolas,monospace}
+aside{width:310px;flex:none;transition:width .2s,padding .2s;overflow-y:auto;background:#121a10;border-right:1px solid #2b3a26;padding:8px}
+h3,summary{margin:10px 0 4px;color:#c8963c;font-size:11px;letter-spacing:.12em;text-transform:uppercase;border-bottom:1px solid #2b3a26;cursor:default}
+summary{cursor:pointer}p.h{color:#8a8f6e;margin:4px 0 8px;font-size:11px}
+label{display:flex;justify-content:space-between;align-items:center;margin:2px 0;color:#9aa07c;font-size:11px}
+input[type=number],input[type=text]{width:90px;background:#0c120b;color:#d6d2b0;border:1px solid #2b3a26;padding:2px 4px;font:inherit}
+input[type=text]{width:130px}input[type=file]{width:100%;margin:2px 0;color:#9aa07c;font:inherit}
+select{background:#0c120b;color:#d6d2b0;border:1px solid #2b3a26;padding:2px;font:inherit;width:130px}
+button{background:#c8963c;color:#0c120b;border:0;padding:6px 10px;margin:4px 4px 0 0;font:bold 11px Consolas,monospace;text-transform:uppercase;cursor:pointer}
+button.s{background:#2b3a26;color:#d6d2b0}
+aside.h{width:0;padding:0;border-right-width:0;overflow:hidden}
+.f{margin:4px 0}.f label{display:block;margin:0 0 1px}.r{display:flex;gap:6px;align-items:center}.r input[type=range]{flex:1;min-width:0;accent-color:#c8963c}.r input[type=number]{width:58px}
+main{flex:1;position:relative;min-width:0;background:#090e08}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:none}
+#cv{position:absolute;inset:0;width:100%;height:100%;background:transparent;touch-action:none;cursor:grab}
+#mk{position:absolute;right:8px;top:8px;width:130px;height:auto;border:1px solid #2b3a26;image-rendering:pixelated;cursor:pointer}
+#tb{position:absolute;left:8px;top:4px}#tb button{margin:4px 4px 0 0}
+#hud{position:absolute;left:8px;bottom:28px;color:#6f7a55;font-size:10px}
+#st{position:absolute;left:8px;bottom:8px;color:#c8963c}
+#gal{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:4px}.gi{background:#0c120b;border:1px solid #2b3a26;padding:2px;font-size:9px;color:#9aa07c;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.gi canvas{width:100%;height:auto;display:block}
+
+#dz{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:rgba(12,18,11,.82);border:2px dashed #c8963c;color:#c8963c;font-size:18px;pointer-events:none;z-index:9}
+#st{right:8px;max-width:calc(100% - 16px)}
+button:disabled{opacity:.35;cursor:default}
+.pb{margin:4px 0}.pb .l{display:flex;justify-content:space-between;font-size:10px;color:#9aa07c}.pb .t{height:8px;background:#0c120b;border:1px solid #2b3a26;margin-top:1px}.pb .b{height:100%;width:0;background:#c8963c;transition:width .1s}.pb.ok .b{background:#7fbf6a}.pb.err .b{background:#e05c3f}
+</style></head><body><aside id=side></aside>
+<main><canvas id=gl></canvas><canvas id=cv></canvas><div id=tb><button class=s id=tg>Hide settings</button><button class=s data-v=fit>Fit all</button><button class=s data-v=spot id=spot disabled>Spot view</button><button class=s data-v=side>Side</button><button class=s data-v=top>Top</button><button class=s id=sol>Shapes</button></div>
+<div id=hud></div><div id=st></div><div id=dz>Drop JSON / library files</div></main>
+<script>
+const $=i=>document.getElementById(i),N=(i,d)=>{const v=parseFloat($(i).value);return isNaN(v)?(d||0):v},MAP=[2,0,1];
+let MISS=new Map(),LIB=[],LK=new Map(),PAL=[],MB=null,TB=null,RAW=null,RAWNAME='',P=[],SPOT=null,ORG=[0,0,0],MODE='mesh',FRESH=0,SKIP=0;
+const CAM={x:0,y:2,z:0,yaw:0,pitch:0,fov:55},SC=new Map(),st=t=>$('st').textContent=t;
+function fit(c){c.width=c.clientWidth;c.height=c.clientHeight;return c.getContext('2d')}
+
+const GHP='<details id=ghp open><summary>GitHub access <span id=ghbadge></span></summary><label>Anamorph repo token</label><input type=password id=ghtok placeholder="ghp_... / github_pat_..." autocomplete=off style="width:100%"><p class=h id=ghst>Enter the token to load the object library from GitHub.</p><div id=ghpb></div><button class=s id=ghre>Reload library from GitHub</button><p class=h>The token and library files are cached in this browser; files are only re-downloaded when they change on GitHub (or press Reload). Fine-grained tokens need read access to the Anamorph repo (Contents: read).</p></details>';
+$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V12</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
+'<h3>Files</h3><label>Placement JSON ({"Objects":[...]})</label><input type=file id=js accept=".json">'+
+'<button class=s id=forget>Forget remembered library</button>'+
+'<h3>View</h3><label>Field of view<input type=number id=fov value=55 step=1></label><label>Eye height (Spot view)<input type=number id=eh value=1.7 step=.05></label><label>Ignore JSON scale (test)<input type=checkbox id=ig></label><label title="Draws each model origin with its X (red), Y up (green) and Z (blue) axes, and a yellow cross at the position written in the JSON">Show origins + axes<input type=checkbox id=og></label><label title="Draws the ground grid. Lines behind objects are hidden by them">Show grid<input type=checkbox id=gg checked></label><label title="Fills the ground plane with a solid colour (objects below ground level are hidden by it)">Solid floor<input type=checkbox id=gf></label><label>Floor colour<input type=color id=gfc value="#3a4a33"></label><label title="The library meshes come from the map editor, which stores them with Z negated compared with the game. Untick to compare">Mirror mesh Z (editor to game)<input type=checkbox id=mz checked></label><label title="Hides objects whose classname is not in the library (they otherwise show as magenta boxes)">Hide missing objects<input type=checkbox id=hm></label>'+
+'<details><summary>Rotation calibration</summary><p class=h>Yaw is confirmed. Pitch and roll signs are set from the usual game convention: flip either to -1/1 if tilted objects are still wrong.</p><label>Yaw sign<input type=number id=ys value=1 step=2></label><label>Pitch sign (-1 = positive pitch is nose up)<input type=number id=ps value=-1 step=2></label><label>Roll sign (-1 = positive roll banks right)<input type=number id=rs value=-1 step=2></label><label>Yaw offset deg<input type=number id=yo value=0 step=1></label></details>'+
+'<h3>Objects in file</h3><p class=h>Real shape, how many times it is used. Magenta = classname not in the library.</p><div id=gal></div>';
+function seg(g,a,b,T,fp,cx,cy){let p=T(a),q=T(b);const n=.2;if(p[2]<n&&q[2]<n)return;if(p[2]<n){const t=(n-p[2])/(q[2]-p[2]);p=[p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1]),n]}else if(q[2]<n){const t=(n-q[2])/(p[2]-q[2]);q=[q[0]+t*(p[0]-q[0]),q[1]+t*(p[1]-q[1]),n]}g.moveTo(cx+p[0]/p[2]*fp,cy-p[1]/p[2]*fp);g.lineTo(cx+q[0]/q[2]*fp,cy-q[1]/q[2]*fp)}
+const EG=[];for(let a=0;a<8;a++)for(const b of[1,2,4])if(!(a&b))EG.push([a,a|b]);
+function hull(p){p.sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]),lo=[],up=[];for(const q of p){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],q)<=0)lo.pop();lo.push(q)}for(let i=p.length-1;i>=0;i--){const q=p[i];while(up.length>1&&cr(up[up.length-2],up[up.length-1],q)<=0)up.pop();up.push(q)}lo.pop();up.pop();return lo.concat(up)}
+function mkcam(){const cy=Math.cos(CAM.yaw),sy=Math.sin(CAM.yaw),cp=Math.cos(CAM.pitch),sp=Math.sin(CAM.pitch),f=[cp*sy,sp,cp*cy],r=[cy,0,-sy];return{f,r,u:[f[1]*r[2]-f[2]*r[1],f[2]*r[0]-f[0]*r[2],f[0]*r[1]-f[1]*r[0]]}}
+function look(x,y,z,t){const dx=t[0]-x,dy=t[1]-y,dz=t[2]-z;CAM.x=x;CAM.y=y;CAM.z=z;CAM.yaw=Math.atan2(dx,dz);CAM.pitch=Math.asin(dy/Math.hypot(dx,dy,dz))}
+function silA(o){if(!o._a){const s=o.sil,a=new Uint8Array(s.w*s.h);s.d.forEach((r,j)=>{r=r.replace(/(.)\{(\d+)\}/g,(m,c,n)=>c.repeat(+n));for(let i=0;i<s.w;i++)a[j*s.w+i]=parseInt(r[i],16)});o._a=a}return o._a}
+function hsl2rgb(h,s,l){h/=360;s/=100;l/=100;const f=n=>{const k=(n+h*12)%12,a=s*Math.min(l,1-l);return l-a*Math.max(-1,Math.min(k-3,9-k,1))};return[f(0),f(8),f(4)].map(v=>Math.round(v*255))}
+function shapeCv(o,lb){const key=o.classname+'|'+lb;let c=SC.get(key);if(!c){const s=o.sil,a=silA(o);c=document.createElement('canvas');c.width=s.w;c.height=s.h;const x=c.getContext('2d'),im=x.createImageData(s.w,s.h),[r,g,b]=hsl2rgb(40,60,lb);const[er,eg,eb]=hsl2rgb(40,60,Math.max(18,lb-22));for(let i=0;i<s.w*s.h;i++){const cx=i%s.w,cy=i/s.w|0,e=a[i]&&(cx==0||cy==0||cx==s.w-1||cy==s.h-1||!a[i-1]||!a[i+1]||!a[i-s.w]||!a[i+s.w]);im.data[i*4]=e?er:r;im.data[i*4+1]=e?eg:g;im.data[i*4+2]=e?eb:b;im.data[i*4+3]=a[i]*17}x.putImageData(im,0,0);SC.set(key,c)}return c}
+function corners(p){const hl=p.lw/2,hw=p.wh/2,Q=p.q,A=p.V1,B=p.V2,c0=[Q[0]-A[0]*hl+B[0]*hw,Q[1]-A[1]*hl+B[1]*hw,Q[2]-A[2]*hl+B[2]*hw];return[c0,c0.map((v,i)=>v+2*hl*A[i]),c0.map((v,i)=>v-2*hw*B[i])]}
+function drawShape(g,p,T,fp,cx,cy,lb){const s=p.o.sil,[c0,c1,c2]=corners(p),t0=T(c0),t1=T(c1),t2=T(c2);if(t0[2]<.3||t1[2]<.3||t2[2]<.3)return false;
+const x0=cx+t0[0]/t0[2]*fp,y0=cy-t0[1]/t0[2]*fp,x1=cx+t1[0]/t1[2]*fp,y1=cy-t1[1]/t1[2]*fp,x2=cx+t2[0]/t2[2]*fp,y2=cy-t2[1]/t2[2]*fp,a=(x1-x0)/s.w,b=(y1-y0)/s.w,c=(x2-x0)/s.h,d=(y2-y0)/s.h;
+if(Math.abs(a*d-b*c)*s.w*s.h<4)return false;g.setTransform(a,b,c,d,x0,y0);g.drawImage(shapeCv(p.o,lb),0,0);g.setTransform(1,0,0,1,0,0);return true}
+const GLM=new Map(),TX=new Map();let GL=null,GLP=null,GLW=null;
+const VS=`attribute vec3 aP;attribute vec3 aN;attribute vec4 aC;attribute vec2 aT;uniform mat3 uM;uniform vec3 uPos;uniform vec3 uCam;uniform vec3 uR;uniform vec3 uU;uniform vec3 uF;uniform float uS;uniform vec4 uPr;varying vec3 vN;varying vec3 vC;varying vec2 vT;
+void main(){vec3 w=uPos+uM*(aP*uS);vec3 d=w-uCam;vec3 t=vec3(dot(d,uR),dot(d,uU),dot(d,uF));float n=uPr.z;float f=uPr.w;gl_Position=vec4(t.x*uPr.x,t.y*uPr.y,(t.z*(f+n)-2.0*f*n)/(f-n),t.z);vN=uM*aN;vC=aC.rgb;vT=aT;}`,
+FS=`precision mediump float;varying vec3 vN;varying vec3 vC;varying vec2 vT;uniform sampler2D uMap;uniform float uTx;uniform float uAT;uniform float uFl;
+void main(){if(uFl>.5){gl_FragColor=vec4(vC,1.0);return;}vec3 n=normalize(vN);float l=abs(dot(n,normalize(vec3(.45,.8,.35))));vec4 tc=texture2D(uMap,vT);if(uTx>.5&&uAT>.5&&tc.a<.5)discard;vec3 b=uTx>.5?tc.rgb:vC;gl_FragColor=vec4(b*(.3+.7*l),1.0);}`;
+function glHide(){const e=$('gl');if(e)e.style.display='none'}
+function glInit(){if(GL!==null)return GL;const cvs=$('gl');let g=null;try{g=cvs.getContext('webgl',{antialias:true})||cvs.getContext('experimental-webgl')}catch(e){}if(!g){GL=false;return false}
+const sh=(t,src)=>{const x=g.createShader(t);g.shaderSource(x,src);g.compileShader(x);if(!g.getShaderParameter(x,g.COMPILE_STATUS))throw new Error(g.getShaderInfoLog(x));return x};
+try{const p=g.createProgram();g.attachShader(p,sh(g.VERTEX_SHADER,VS));g.attachShader(p,sh(g.FRAGMENT_SHADER,FS));g.bindAttribLocation(p,0,'aP');g.bindAttribLocation(p,1,'aN');g.bindAttribLocation(p,2,'aC');g.bindAttribLocation(p,3,'aT');g.linkProgram(p);if(!g.getProgramParameter(p,g.LINK_STATUS))throw new Error(g.getProgramInfoLog(p));
+GLP={p,u:{}};for(const n of['uM','uPos','uCam','uR','uU','uF','uS','uPr','uMap','uTx','uAT','uFl'])GLP.u[n]=g.getUniformLocation(p,n);
+GLW=g.createTexture();g.bindTexture(g.TEXTURE_2D,GLW);g.texImage2D(g.TEXTURE_2D,0,g.RGBA,1,1,0,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MIN_FILTER,g.NEAREST);g.texParameteri(g.TEXTURE_2D,g.TEXTURE_MAG_FILTER,g.NEAREST)}catch(e){console.warn('3D preview unavailable:',e);GL=false;return false}GL=g;return g}
+// vertex = 36 bytes: position 3 floats, normal 3 floats, palette colour 4 bytes, texture coordinate 2 floats
+function meshOf(o){if(!o.mesh||!MB)return null;const key=o.file||o.classname;let m=GLM.get(key);if(m!==undefined)return m;const q=o.mesh;m=null;
+try{const uvb=q.uv?4*q.n:0,pos=new Int16Array(MB,q.o,3*q.n),uvA=q.uv?new Uint16Array(MB,q.o+6*q.n,2*q.n):null,tv=new DataView(MB,q.o+6*q.n+uvb,8*q.t),buf=new ArrayBuffer(q.t*3*36),F=new Float32Array(buf),U=new Uint32Array(buf),x3=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+for(let t=0;t<q.t;t++){const ia=[tv.getUint16(8*t,true),tv.getUint16(8*t+2,true),tv.getUint16(8*t+4,true)],pc=PAL[tv.getUint8(8*t+6)]||[200,200,200],V=ia.map(i=>[pos[3*i]*q.sc,pos[3*i+1]*q.sc,pos[3*i+2]*q.sc]);
+let n=x3([V[1][0]-V[0][0],V[1][1]-V[0][1],V[1][2]-V[0][2]],[V[2][0]-V[0][0],V[2][1]-V[0][1],V[2][2]-V[0][2]]);const l=Math.hypot(n[0],n[1],n[2]);n=l>1e-12?n.map(x=>x/l):[0,1,0];const col=(pc[0]|pc[1]<<8|pc[2]<<16|255<<24)>>>0;
+for(let j=0;j<3;j++){const b=(t*3+j)*9;F[b]=V[j][0];F[b+1]=V[j][1];F[b+2]=V[j][2];F[b+3]=n[0];F[b+4]=n[1];F[b+5]=n[2];U[b+6]=col;F[b+7]=uvA?uvA[2*ia[j]]/65535:0;F[b+8]=uvA?uvA[2*ia[j]+1]/65535:0}}
+const vb=GL.createBuffer();GL.bindBuffer(GL.ARRAY_BUFFER,vb);GL.bufferData(GL.ARRAY_BUFFER,new Uint8Array(buf),GL.STATIC_DRAW);m={vb,n:q.t*3}}catch(e){console.warn('mesh failed',key,e);m=null}GLM.set(key,m);return m}
+// the object's colour image (loaded the first time it is needed; until then it shows its palette colours)
+function texFor(o){if(!o.tex||!o.mesh||!o.mesh.uv||!TB||!GL)return null;const key=o.file||o.classname;let e=TX.get(key);if(e)return e.ready?e:null;
+e={ready:0,tex:null,at:o.tex.a?1:0};TX.set(key,e);
+try{const im=new Image(),url=URL.createObjectURL(new Blob([new Uint8Array(TB,o.tex.o,o.tex.l)]));
+im.onload=()=>{try{const t=GL.createTexture(),pot=v=>(v&(v-1))==0;GL.bindTexture(GL.TEXTURE_2D,t);GL.texImage2D(GL.TEXTURE_2D,0,GL.RGBA,GL.RGBA,GL.UNSIGNED_BYTE,im);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_S,GL.CLAMP_TO_EDGE);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_WRAP_T,GL.CLAMP_TO_EDGE);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MAG_FILTER,GL.LINEAR);
+if(pot(im.width)&&pot(im.height)){GL.generateMipmap(GL.TEXTURE_2D);GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,GL.LINEAR_MIPMAP_LINEAR)}else GL.texParameteri(GL.TEXTURE_2D,GL.TEXTURE_MIN_FILTER,GL.LINEAR);e.tex=t;e.ready=1}catch(x){console.warn('texture upload failed',key,x)}URL.revokeObjectURL(url);render()};
+im.onerror=()=>{URL.revokeObjectURL(url);console.warn('texture could not be decoded',key)};im.src=url}catch(x){console.warn('texture failed',key,x)}return null}
+// draws every piece that has a mesh; returns the pieces that did not (they get the 2D shape instead), or null if 3D is unavailable
+function gridSpec(){const R=Math.max(40,bnd().R*1.6),gs=R>600?100:R>250?50:10;return{R,gs,x0:Math.floor(-R/gs)*gs}}
+const hex3=h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)];
+function glFlat(gl,pts,col,mode){const n=pts.length/3,buf=new ArrayBuffer(n*36),F=new Float32Array(buf),Uu=new Uint32Array(buf),c=(col[0]|col[1]<<8|col[2]<<16|255<<24)>>>0;
+for(let i=0;i<n;i++){const b=i*9;F[b]=pts[i*3];F[b+1]=pts[i*3+1];F[b+2]=pts[i*3+2];F[b+4]=1;Uu[b+6]=c}
+if(!glFlat.b)glFlat.b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,glFlat.b);gl.bufferData(gl.ARRAY_BUFFER,buf,gl.DYNAMIC_DRAW);
+gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,true,36,24);gl.vertexAttribPointer(3,2,gl.FLOAT,false,36,28);gl.drawArrays(mode,0,n)}
+function floor2D(g,T,fp,cx,cy,R,col){const pts=[[-R,0,-R],[R,0,-R],[R,0,R],[-R,0,R]].map(T),out=[],n=.3;
+for(let i=0;i<4;i++){const a=pts[i],b=pts[(i+1)%4],ia=a[2]>=n,ib=b[2]>=n;if(ia)out.push(a);if(ia!=ib){const t=(n-a[2])/(b[2]-a[2]);out.push([a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,n])}}
+if(out.length<3)return;g.fillStyle=col;g.beginPath();out.forEach((p,i)=>{const x=cx+p[0]/p[2]*fp,y=cy-p[1]/p[2]*fp;i?g.lineTo(x,y):g.moveTo(x,y)});g.fill()}
+function glDraw(c,cx,cy,r,u,f){if(!MB)return null;const gc=$('gl');if(gc.width!=c.width||gc.height!=c.height){gc.width=c.width;gc.height=c.height}const gl=glInit();if(!gl)return null;gc.style.display='block';
+gl.viewport(0,0,gc.width,gc.height);gl.clearColor(.035,.055,.031,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);gl.useProgram(GLP.p);
+const th=Math.tan(CAM.fov*Math.PI/360),U=GLP.u;gl.uniform3f(U.uCam,CAM.x,CAM.y,CAM.z);gl.uniform3fv(U.uR,new Float32Array(r));gl.uniform3fv(U.uU,new Float32Array(u));gl.uniform3fv(U.uF,new Float32Array(f));gl.uniform4f(U.uPr,gc.height/gc.width/th,1/th,.2,30000);gl.uniform1i(U.uMap,0);gl.activeTexture(gl.TEXTURE0);
+for(let i=0;i<4;i++)gl.enableVertexAttribArray(i);const missing=[];let last=null,lastT=undefined;
+{const fo=$('gf').checked,GSp=gridSpec(),R=GSp.R,fc=hex3($('gfc').value);
+gl.uniform1f(U.uFl,1);gl.uniformMatrix3fv(U.uM,false,new Float32Array([1,0,0,0,1,0,0,0,1]));gl.uniform3f(U.uPos,0,0,0);gl.uniform1f(U.uS,1);
+if(fo){gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(2,2);glFlat(gl,[-R,0,-R,R,0,-R,R,0,R,-R,0,-R,R,0,R,-R,0,R],fc,gl.TRIANGLES);gl.disable(gl.POLYGON_OFFSET_FILL)}
+if($('gg').checked){const pts=[];for(let i=0;i<=R*2/GSp.gs+1;i++){const v=GSp.x0+i*GSp.gs;pts.push(v,0,-R,v,0,R,-R,0,v,R,0,v)}glFlat(gl,pts,fo?fc.map(x=>Math.round(x*.6)):[31,45,27],gl.LINES)}
+gl.uniform1f(U.uFl,0)}
+for(const p of P){const m=p.o&&p.M?meshOf(p.o):null;if(!m){missing.push(p);continue}
+if(last!==m){gl.bindBuffer(gl.ARRAY_BUFFER,m.vb);gl.vertexAttribPointer(0,3,gl.FLOAT,false,36,0);gl.vertexAttribPointer(1,3,gl.FLOAT,false,36,12);gl.vertexAttribPointer(2,4,gl.UNSIGNED_BYTE,true,36,24);gl.vertexAttribPointer(3,2,gl.FLOAT,false,36,28);last=m}
+const te=texFor(p.o),tk=te?te.tex:null;if(tk!==lastT){gl.bindTexture(gl.TEXTURE_2D,tk||GLW);gl.uniform1f(U.uTx,tk?1:0);gl.uniform1f(U.uAT,te?te.at:0);lastT=tk}
+const M=p.M;gl.uniformMatrix3fv(U.uM,false,new Float32Array([M[0][0],M[1][0],M[2][0],M[0][1],M[1][1],M[2][1],M[0][2],M[1][2],M[2][2]]));gl.uniform3fv(U.uPos,new Float32Array(p.pos));gl.uniform1f(U.uS,p.s);gl.drawArrays(gl.TRIANGLES,0,m.n)}
+return{missing}}
+
+
+const DB={open(){return new Promise((res,rej)=>{const r=indexedDB.open('anamviewer',1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})},
+async put(k,v){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){console.warn('cache write failed',e)}},
+async get(k){try{const d=await this.open();return await new Promise((res,rej)=>{const r=d.transaction('f').objectStore('f').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}catch(e){return undefined}},
+async clear(){try{const d=await this.open();await new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').clear();t.oncomplete=res;t.onerror=()=>rej(t.error)})}catch(e){}}};
+const nm=x=>x.name??x.Name??x.Type??x.type??x.classname??x.className??x.Classname??x.p3d??x.model??'',
+v3=a=>Array.isArray(a)&&a.length>=3?a.slice(0,3).map(Number):(a&&typeof a=='object'&&'x' in a?[+a.x,+a.y,+a.z]:null);
+function listOf(J){if(Array.isArray(J))return J;if(!J||typeof J!='object')return null;for(const k of['Objects','objects','EditorObjects','editorObjects','Items','items'])if(Array.isArray(J[k]))return J[k];
+for(const k in J)if(Array.isArray(J[k])&&J[k].length&&typeof J[k][0]=='object')return J[k];return null}
+const isLib=J=>J&&!Array.isArray(J)&&Array.isArray(J.objects)&&J.objects.some(o=>o&&o.dims&&o.classname);
+function setLib(J){LIB=(J.objects||[]).filter(o=>o&&o.dims&&o.classname);LK=new Map();LIB.forEach(o=>LK.set(o.classname.toLowerCase(),o));
+PAL=((J.meta&&J.meta.palette)||[]).map(h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]);GLM.clear();TX.clear();SC.clear();rebuild()}
+function setMsh(b){MB=b;GLM.clear();render();report()}
+function setTx(b){TB=b;TX.clear();render();report()}
+function loadPlace(J,name){const a=listOf(J);if(!a||!a.length){st(name+': no object list found (expected {"Objects":[{"name","pos","ypr","scale"}]})');return}P=[];SPOT=null;MISS=new Map();SKIP=0;for(const x in K)delete K[x];RAW=a;RAWNAME=name;FRESH=1;rebuild()}
+async function take(files){for(const f of files){const n=f.name.toLowerCase();
+if(n.endsWith('.bin')){const b=await f.arrayBuffer();if(/tex/.test(n)){setTx(b);DB.put('txf',b);DB.put('sha:txf','');ghApplied.txf=1}else if(/mesh/.test(n)){setMsh(b);DB.put('msh',b);DB.put('sha:msh','');ghApplied.msh=1}else st('Unknown .bin file '+f.name+' (the name should contain "mesh" or "texture")');continue}
+if(n.endsWith('.json')||f.type=='application/json'){const t=await f.text();let J;try{J=JSON.parse(t)}catch(e){st('Not valid JSON: '+f.name+' ('+e.message+')');continue}
+if(isLib(J)){setLib(J);DB.put('lib',t);DB.put('sha:lib','');ghApplied.lib=1}else loadPlace(J,f.name)}else st('Ignored '+f.name)}}
+function rebuild(){P=[];SPOT=null;SKIP=0;MISS=new Map();if(!RAW){render();report();gallery();return}
+const ys=N('ys',1)||1,ps=N('ps',-1)||-1,rs=N('rs',-1)||-1,yo=N('yo'),dg=Math.PI/180,it=[];
+for(const x of RAW){if(!x||typeof x!='object'){SKIP++;continue}const n=String(nm(x)).split(/[\\/]/).pop().replace(/\.p3d$/i,''),pos=v3(x.pos??x.position??x.Position??x.Pos);if(!n||!pos||pos.some(isNaN)){SKIP++;continue}
+const r=v3(x.ypr??x.YPR??x.Orientation??x.orientation??x.rotation??x.Rotation)||[0,0,0];it.push({n,pos,r:r.map(v=>isNaN(v)?0:v),sc:+(x.scale??x.Scale??1)||1,cs:String(x.customString||'')})}
+if(it.length){const lo=[1e18,1e18,1e18],hi=[-1e18,-1e18,-1e18];for(const q of it)for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],q.pos[i]);hi[i]=Math.max(hi[i],q.pos[i])}ORG=[(lo[0]+hi[0])/2,lo[1],(lo[2]+hi[2])/2]}
+const spots=[];
+for(const q of it){const o=LK.get(q.n.toLowerCase())||{classname:q.n,dims:[1,1,1],unknown:1},s=$('ig').checked?1:q.sc,sz=o.size||o.dims,
+a=(q.r[0]-yo)*ys*dg,b=q.r[1]*ps*dg,c=q.r[2]*rs*dg,ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sr=Math.sin(c),
+M0=[[ca*cc+sa*sb*sr,-ca*sr+sa*sb*cc,sa*cb],[cb*sr,cb*cc,-sb],[-sa*cc+ca*sb*sr,sa*sr+ca*sb*cc,ca*cb]],Lp=[0,0,0];
+if(o.pivot_off)for(let i=0;i<3;i++)Lp[MAP[i]]=o.pivot_off[i]*s;
+const jp=[0,1,2].map(i=>q.pos[i]-ORG[i]),bc=o.bc||[0,0,0],zs=$('mz').checked?-1:1,pos=[0,1,2].map(i=>jp[i]-s*(M0[i][0]*bc[0]+M0[i][1]*bc[1]+M0[i][2]*bc[2])),M=M0.map(r=>[r[0],r[1],zs*r[2]]),Qc=[0,1,2].map(i=>pos[i]-(M[i][0]*Lp[0]+M[i][1]*Lp[1]+M[i][2]*Lp[2])),hx=[0,0,0];for(let i=0;i<3;i++)hx[MAP[i]]=sz[i]*s/2;
+const cn=[];for(let k=0;k<8;k++){const l=[k&4?hx[0]:-hx[0],k&2?hx[1]:-hx[1],k&1?hx[2]:-hx[2]];for(let i=0;i<3;i++)cn.push(Qc[i]+M[i][0]*l[0]+M[i][1]*l[1]+M[i][2]*l[2])}
+const ix=[0,1,2].sort((u,v)=>sz[v]-sz[u]),l0=MAP[ix[0]],l1=MAP[ix[1]],p={q:Qc,cn,n:q.n,pos,jp,s,o,M,V1:[M[0][l0],M[1][l0],M[2][l0]],V2:[M[0][l1],M[1][l1],M[2][l1]],lw:sz[ix[0]]*s,wh:sz[ix[1]]*s};
+if(o.unknown){MISS.set(q.n,(MISS.get(q.n)||0)+1);if($('hm').checked&&LIB.length)continue}P.push(p);if(/^sodacan_pipsi$/i.test(q.n))spots.push([p,/stand/i.test(q.cs)])}
+const sp=spots.find(z=>z[1])||(spots.length==1?spots[0]:null);SPOT=sp?sp[0].jp:null;
+$('spot').disabled=!SPOT;if(FRESH){FRESH=0;setView('fit')}render();report();gallery()}
+function report(){if(!RAW){st(LIB.length?'Library ready ('+LIB.length+' objects)'+(MB?'':', meshes not loaded')+'. Drop a placement JSON.':'Drop a placement JSON and the object library files here');return}
+const miss=MISS,hid=$('hm').checked&&LIB.length;
+let m=RAWNAME+': '+P.length+' objects'+(SKIP?' ('+SKIP+' skipped, no name or position)':'');
+{const ns=P.filter(p=>Math.abs(p.s-1)>.001);if(ns.length){let lo=1e9,hi=-1e9;for(const p of P){if(p.s<lo)lo=p.s;if(p.s>hi)hi=p.s}m+=' | scale '+lo.toFixed(2)+' to '+hi.toFixed(2)+' on '+ns.length+' objects'}}
+if(LIB.length&&!LIB.some(o=>o.bc))m+=' | library has no engine pivots (bc): positions assume the model origin. Run add_pivots.py on it';
+if(!LIB.length)m+=' | no library loaded, showing magenta boxes';
+else if(miss.size)m+=' | NOT IN LIBRARY: '+[...miss].slice(0,4).map(([n,c])=>n+' x'+c).join(', ')+(miss.size>4?' +'+(miss.size-4)+' more':'')+(hid?' (hidden)':' (magenta boxes)');
+if(LIB.length&&P.some(p=>p.o.mesh)&&!MB)m+=' | meshes file not loaded, showing flat shapes';
+if(MB&&P.some(p=>p.o.tex)&&!TB)m+=' | textures file not loaded, palette colours only';
+st(m)}
+function gallery(){const el=$('gal');el.innerHTML='';const m=new Map();for(const p of P){const e=m.get(p.n);if(e)e.c++;else m.set(p.n,{o:p.o,c:1})}
+for(const[n,{o,c}]of[...m].sort((a,b)=>b[1].c-a[1].c).slice(0,60)){const d=document.createElement('div'),cv=document.createElement('canvas');d.className='gi';cv.width=120;cv.height=72;const g=cv.getContext('2d');g.fillStyle='#090e08';g.fillRect(0,0,120,72);
+const k=Math.min(112/o.dims[0],64/o.dims[1]),w=o.dims[0]*k,h=o.dims[1]*k,x=(120-w)/2,y=(72-h)/2;g.strokeStyle='#3d5236';g.setLineDash([3,3]);g.strokeRect(x,y,w,h);g.setLineDash([]);
+if(o.unknown){g.fillStyle='#c0408a';g.fillRect(x,y,w,h)}else if(o.sil)g.drawImage(shapeCv(o,62),x,y,w,h);else{g.fillStyle='#8a6a2a';g.fillRect(x,y,w,h)}
+d.appendChild(cv);const t=document.createElement('div');t.textContent=n.replace(/^(Land_|StaticObj_)/,'')+' x'+c+(o.unknown?' | MISSING':'');t.title=n;if(o.unknown)t.style.color='#e0609a';d.appendChild(t);el.appendChild(d)}}
+function cen(){if(!P.length)return[0,5,0];const a=[0,0,0];P.forEach(p=>{a[0]+=p.q[0];a[1]+=p.q[1];a[2]+=p.q[2]});return a.map(v=>v/P.length)}
+function bnd(){const c=cen();let R=1;for(const p of P)R=Math.max(R,Math.hypot(p.q[0]-c[0],p.q[1]-c[1],p.q[2]-c[2]));return{c,R}}
+function fitBnd(){if(!P.length)return{c:[0,5,0],R:1};const med=a=>{const s=[...a].sort((x,y)=>x-y),h=s.length>>1;return s.length%2?s[h]:(s[h-1]+s[h])/2},
+c=[0,1,2].map(i=>med(P.map(p=>p.q[i]))),ds=P.map(p=>Math.hypot(p.q[0]-c[0],p.q[1]-c[1],p.q[2]-c[2])+(p.lw||0)/2).sort((a,b)=>a-b);
+return{c,R:Math.max(1,P.length<10?ds[ds.length-1]:ds[Math.min(ds.length-1,Math.floor(ds.length*.9))])}}
+function setView(m){const{c,R}=fitBnd(),d=Math.max(3,R/Math.tan(CAM.fov*Math.PI/360)*1.05);
+if(m=='spot'){if(!SPOT)return;look(SPOT[0],SPOT[1]+N('eh',1.7),SPOT[2],c)}
+else if(m=='side')look(c[0]+d,c[1],c[2],c);
+else if(m=='top'){CAM.x=c[0];CAM.y=c[1]+d;CAM.z=c[2];CAM.yaw=0;CAM.pitch=-1.55}
+else look(c[0]+d*.35,c[1]+d*.35,c[2]-d*.85,c);render()}
+function render(){const c=$('cv'),g=fit(c),cx=c.width/2,cy=c.height/2,fp=cy/Math.tan(CAM.fov*Math.PI/360),{f,r,u}=mkcam(),
+T=p=>{const d=[p[0]-CAM.x,p[1]-CAM.y,p[2]-CAM.z];return[d[0]*r[0]+d[1]*r[1]+d[2]*r[2],d[0]*u[0]+d[1]*u[1]+d[2]*u[2],d[0]*f[0]+d[1]*f[1]+d[2]*f[2]]},
+L=(a,b)=>seg(g,a,b,T,fp,cx,cy);g.clearRect(0,0,c.width,c.height);
+$('hud').innerHTML='Drag: look | W A S D: fly | Space/Q up, Z down | Shift: fast | Wheel: forward/back<br>Camera at '+(CAM.x+ORG[0]).toFixed(1)+', '+(CAM.y+ORG[1]).toFixed(1)+', '+(CAM.z+ORG[2]).toFixed(1)+' (world X, Y, Z)';
+const gr=MODE=='mesh'?glDraw(c,cx,cy,r,u,f):(glHide(),null);
+if(!gr){const{R,gs,x0}=gridSpec(),fo=$('gf').checked;if(fo)floor2D(g,T,fp,cx,cy,R,$('gfc').value);if($('gg').checked){g.strokeStyle=fo?'rgba(0,0,0,.4)':'#1f2d1b';g.lineWidth=1;g.beginPath();
+for(let i=0;i<=R*2/gs+1;i++){const v=x0+i*gs;L([v,0,-R],[v,0,R]);L([-R,0,v],[R,0,v])}g.stroke()}}
+const M2=MODE=='mesh'?'shape':MODE,LIST=gr?gr.missing:P;
+if(M2!='wire'){const it=[];for(const p of LIST){const q=[];let z=0,ok=1;for(let a=0;a<8;a++){const t=T([p.cn[a*3],p.cn[a*3+1],p.cn[a*3+2]]);if(t[2]<.3){ok=0;break}q.push([cx+t[0]/t[2]*fp,cy-t[1]/t[2]*fp]);z+=t[2]/8}if(ok)it.push([z,hull(q),p])}
+it.sort((a,b)=>b[0]-a[0]);for(const[z,hp,p]of it){if(!p.o.unknown&&M2=='shape'&&p.o.sil&&drawShape(g,p,T,fp,cx,cy,Math.round(Math.max(38,80-z*1.1)/3)*3))continue;
+g.fillStyle=p.o.unknown?'hsl(325,65%,'+Math.max(34,70-z*.9)+'%)':'hsl(40,60%,'+Math.max(38,80-z*1.1)+'%)';g.beginPath();hp.forEach((v,i)=>i?g.lineTo(v[0],v[1]):g.moveTo(v[0],v[1]));g.fill()}}
+else{g.strokeStyle='#d8b45a';g.lineWidth=1;g.globalAlpha=.8;g.beginPath();for(const p of P){const k=p.cn;for(const[a,b]of EG)L([k[a*3],k[a*3+1],k[a*3+2]],[k[b*3],k[b*3+1],k[b*3+2]])}g.stroke();g.globalAlpha=1}
+if(SPOT){const[X,G,Z]=SPOT;g.strokeStyle='#ffd070';g.lineWidth=2;g.beginPath();L([X,G,Z],[X,G+N('eh',1.7),Z]);L([X-1,G,Z],[X+1,G,Z]);L([X,G,Z-1],[X,G,Z+1]);g.stroke()}
+if($('og').checked){const cols=['#ff5050','#50e050','#5090ff'];g.lineWidth=1.5;for(let j=0;j<3;j++){g.strokeStyle=cols[j];g.beginPath();for(const p of P){const sz=p.o.size||p.o.dims,len=Math.min(2,Math.max(.25,.35*Math.max(sz[0],sz[1],sz[2])*p.s)),a=p.pos;L(a,[a[0]+p.M[0][j]*len,a[1]+p.M[1][j]*len,a[2]+p.M[2][j]*len])}g.stroke()}
+g.strokeStyle='#ffd070';g.beginPath();for(const p of P){const a=p.jp,d=.15;L([a[0]-d,a[1],a[2]],[a[0]+d,a[1],a[2]]);L([a[0],a[1]-d,a[2]],[a[0],a[1]+d,a[2]]);L([a[0],a[1],a[2]-d],[a[0],a[1],a[2]+d])}g.stroke()}}
+
+const K={};let raf=0,lt=0;
+function tick(t){const dt=Math.min(.1,(t-lt)/1000);lt=t;const sp=(K.sh?80:20)*dt,{f,r}=mkcam();let m=[0,0,0];
+if(K.w)m=m.map((v,i)=>v+f[i]);if(K.s)m=m.map((v,i)=>v-f[i]);if(K.d)m=m.map((v,i)=>v+r[i]);if(K.a)m=m.map((v,i)=>v-r[i]);if(K[' ']||K.q)m[1]+=1;if(K.z)m[1]-=1;
+CAM.x+=m[0]*sp;CAM.y+=m[1]*sp;CAM.z+=m[2]*sp;render();raf=Object.keys(K).some(k=>k!='sh'&&K[k])?requestAnimationFrame(tick):0}
+addEventListener('change',e=>{const t=e.target;if(t.tagName=='SELECT'||(t.tagName=='INPUT'&&/^(checkbox|range|file|radio|color)$/i.test(t.type)))t.blur()});
+addEventListener('keydown',e=>{const tg=e.target;if(tg.tagName=='TEXTAREA'||(tg.tagName=='INPUT'&&/^(text|password|number|search|email|url)$/i.test(tg.type||'text')))return;if(/INPUT|SELECT|BUTTON/.test(tg.tagName)&&tg.blur)tg.blur();const k=e.key.toLowerCase();if(k=='escape'){for(const x in K)delete K[x];return}if(k=='h'){tgl();return}K.sh=e.shiftKey;if('wasdqz '.includes(k)&&k.length==1){K[k]=1;e.preventDefault();if(!raf){lt=performance.now();raf=requestAnimationFrame(tick)}}});
+addEventListener('keyup',e=>{delete K[e.key.toLowerCase()];K.sh=e.shiftKey});addEventListener('blur',()=>{for(const x in K)delete K[x]});
+{const cv=$('cv');let dr=null;cv.addEventListener('pointerdown',e=>{dr=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!dr)return;CAM.yaw+=(e.clientX-dr[0])*.005;CAM.pitch=Math.max(-1.55,Math.min(1.55,CAM.pitch-(e.clientY-dr[1])*.005));dr=[e.clientX,e.clientY];render()});
+cv.addEventListener('pointerup',()=>dr=null);cv.addEventListener('wheel',e=>{e.preventDefault();const{f}=mkcam(),d=-e.deltaY*.05;CAM.x+=f[0]*d;CAM.y+=f[1]*d;CAM.z+=f[2]*d;render()},{passive:false})}
+
+$('sol').onclick=()=>{MODE=({mesh:'shape',shape:'box',box:'wire',wire:'mesh'})[MODE];$('sol').textContent=({mesh:'Shapes',shape:'Boxes',box:'Wireframe',wire:'Meshes'})[MODE];render()};
+document.querySelectorAll('#tb [data-v]').forEach(b=>b.onclick=()=>setView(b.dataset.v));
+function tgl(){const a=$('side');a.classList.toggle('h');$('tg').textContent=a.classList.contains('h')?'Show settings':'Hide settings';const t0=performance.now();(function f(){render();if(performance.now()-t0<300)requestAnimationFrame(f)})()}$('tg').onclick=tgl;
+for(const[id,fn]of[['js',take]])$(id).onchange=e=>{take([...e.target.files]);e.target.value=''};
+$('fov').oninput=()=>{CAM.fov=Math.max(5,Math.min(120,N('fov',55)));render()};
+['ys','ps','rs','yo'].forEach(id=>$(id).oninput=()=>rebuild());$('ig').onchange=()=>rebuild();$('og').onchange=render;$('gg').onchange=render;$('gf').onchange=render;$('gfc').oninput=render;$('mz').onchange=()=>rebuild();$('hm').onchange=()=>rebuild();
+$('forget').onclick=async()=>{await DB.clear();st('Remembered library cleared. It stays loaded until you refresh the page.')};
+{const dz=$('dz');let n=0;addEventListener('dragenter',e=>{e.preventDefault();n++;dz.style.display='flex'});addEventListener('dragover',e=>e.preventDefault());
+addEventListener('dragleave',e=>{n=Math.max(0,n-1);if(!n)dz.style.display='none'});addEventListener('drop',e=>{e.preventDefault();n=0;dz.style.display='none';if(e.dataTransfer&&e.dataTransfer.files.length)take([...e.dataTransfer.files])})}
+addEventListener('resize',render);
+const ghApplied={};
+const RESTORED=(async()=>{const l=await DB.get('lib'),m=await DB.get('msh'),t=await DB.get('txf');if(l){try{setLib(JSON.parse(l));ghApplied.lib=1}catch(e){}}if(m){setMsh(m);ghApplied.msh=1}if(t){setTx(t);ghApplied.txf=1}if(l)st('Library restored from this browser'+(m?' (with meshes'+(t?' and textures':'')+')':'')+'. Drop a placement JSON.')})();
+setView('fit');report();
+// ---- Object library from GitHub (private repo, files at repo root) - same method as the Terrain Placer ----
+const GH_OWNER=atob('bWlja21vbms3Nw=='),GH_REPO=atob('QW5hbW9ycGg='),GH_BRANCH=atob('bWFpbg=='),LS_TOK='oe_gh_token_anamorph',
+GH_FILES={lib:'object_library.json',msh:'object_library_meshes.bin',txf:'object_library_textures.bin'};
+const ghTok=()=>$('ghtok').value.trim();
+function ghSt(m,c){const e=$('ghst');e.textContent=m;e.style.color=c=='err'?'#e05c3f':c=='ok'?'#7fbf6a':''}
+function ghBadge(m,c){const e=$('ghbadge');e.textContent=m;e.style.color=c=='err'?'#e05c3f':'#7fbf6a';e.style.textTransform='none';e.style.letterSpacing='0'}
+const ghPB={};
+function pbInit(){$('ghpb').innerHTML=Object.keys(GH_FILES).map(k=>'<div class=pb id=pb_'+k+'><div class=l><span>'+GH_FILES[k]+'</span><span class=v>waiting</span></div><div class=t><div class=b></div></div></div>').join('')}
+function pbSet(k,loaded,total,state){const e=$('pb_'+k);if(!e)return;e.className='pb'+(state?' '+state:'');const mb=x=>(x/1048576).toFixed(1);
+ e.querySelector('.b').style.width=(state=='ok'?100:total?Math.min(100,loaded/total*100):0)+'%';
+ e.querySelector('.v').textContent=state=='err'?'failed':state=='ok'?mb(loaded)+' MB done':total?Math.round(loaded/total*100)+'% ('+mb(loaded)+' / '+mb(total)+' MB)':mb(loaded)+' MB'}
+async function readBody(r,total,cb,part){part=part||{ch:[],n:0};
+ if(part.n&&r.status!=206){part.ch=[];part.n=0}
+ const cl=+r.headers.get('content-length')||0,t=total||(cl+part.n);
+ if(!r.body||!r.body.getReader){const b=await r.arrayBuffer();cb(b.byteLength,b.byteLength);return b}
+ const rd=r.body.getReader();
+ for(;;){const{done,value}=await rd.read();if(done)break;part.ch.push(value);part.n+=value.length;cb(part.n,t)}
+ if(t&&part.n<t)throw new Error('download cut short at '+part.n+' of '+t+' bytes');
+ const o=new Uint8Array(part.n);let p=0;for(const c of part.ch){o.set(c,p);p+=c.length}return o.buffer}
+async function ghGet1(name,cb,part){cb=cb||(()=>{});
+ const H=a=>({headers:Object.assign({Authorization:'Bearer '+ghTok(),Accept:a},part.n?{Range:'bytes='+part.n+'-'}:{})}),base='https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO,errs=[];
+ const bad=(r,n)=>r.status==404?n+' not found - usually the token has no access to the '+GH_REPO+' repo':r.status==401?'Unauthorized - check the token':r.status==403?'Forbidden/too large/rate limited (403)':'GitHub error '+r.status;
+ // 1) contents API, raw body
+ try{const r=await fetch(base+'/contents/'+encodeURIComponent(name)+'?ref='+encodeURIComponent(GH_BRANCH),H('application/vnd.github.raw+json'));
+  if(r.ok)return await readBody(r,ghSizes[name],cb,part);
+  if(r.status==401||r.status==404)throw new Error(bad(r,name));
+  errs.push('contents: '+bad(r,name))}catch(e){if(/Unauthorized|not found/.test(e.message))throw e;errs.push('contents: '+(e.message||'failed'))}
+ // 2) look up sha/size from the root listing, then the git blob API (raw)
+ let sha=null,size=0;
+ try{const r=await fetch(base+'/contents/?ref='+encodeURIComponent(GH_BRANCH),H('application/vnd.github+json'));
+  if(r.ok){const f=(await r.json()).find(x=>x.name==name);if(f){sha=f.sha;size=f.size;if(f.size>104857600)errs.push(name+' is '+(f.size/1048576).toFixed(0)+' MB - over the 100 MB API limit, split it or use a release asset')}}}catch(e){}
+ if(sha){try{const r=await fetch(base+'/git/blobs/'+sha,H('application/vnd.github.raw+json'));
+  if(r.ok)return await readBody(r,size,cb,part);errs.push('blob: '+bad(r,name))}catch(e){errs.push('blob: '+(e.message||'failed'))}}
+ // 3) raw.githubusercontent.com with the token
+ try{const r=await fetch('https://raw.githubusercontent.com/'+GH_OWNER+'/'+GH_REPO+'/'+GH_BRANCH+'/'+encodeURIComponent(name),{headers:Object.assign({Authorization:'Bearer '+ghTok()},part.n?{Range:'bytes='+part.n+'-'}:{})});
+  if(r.ok)return await readBody(r,size,cb,part);errs.push('raw: '+bad(r,name))}catch(e){errs.push('raw: '+(e.message||'failed'))}
+ throw new Error(name+(size?' ('+(size/1048576).toFixed(1)+' MB)':'')+' failed - '+errs.join(' | '))}
+async function ghChunked(name,cb){cb=cb||(()=>{});
+ const url='https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/'+encodeURIComponent(name)+'?ref='+encodeURIComponent(GH_BRANCH),CH=8*1048576,sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ let total=ghSizes[name]||0,n=0;const got=[];
+ const fatal=m=>{const e=new Error(m);e.fatal=true;return e};
+ while(!total||n<total){
+  let ok=false,lastErr;
+  for(let a=0;a<6&&!ok;a++){
+   try{const r=await fetch(url,{headers:{Authorization:'Bearer '+ghTok(),Accept:'application/vnd.github.raw+json',Range:'bytes='+n+'-'+(n+CH-1)}});
+    if(r.status==401)throw fatal('Unauthorized - check the token');
+    if(r.status==404)throw fatal(name+' not found - usually the token has no access to the '+GH_REPO+' repo');
+    if(r.status==416){total=n;ok=true;break}
+    if(r.status==200){const b=await readBody(r,total,cb);return b}
+    if(r.status!=206)throw new Error('GitHub error '+r.status);
+    const b=new Uint8Array(await r.arrayBuffer());
+    if(total&&n+b.length<total&&b.length<CH)throw new Error('short chunk at '+n);
+    got.push(b);n+=b.length;ok=true;cb(n,total||n);
+    if(!total&&b.length<CH)total=n}
+   catch(e){lastErr=e;if(e.fatal)throw e;console.warn('chunk '+n+' of '+name+' attempt '+(a+1)+' failed:',e);await sleep(1000*(a+1))}}
+  if(!ok)throw lastErr}
+ const o=new Uint8Array(n);let p=0;for(const c of got){o.set(c,p);p+=c.length}return o.buffer}
+async function ghGetOld(name,cb){const part={ch:[],n:0},sleep=ms=>new Promise(r=>setTimeout(r,ms));let last;
+ for(let a=0;a<6;a++){
+  try{return await ghGet1(name,cb,part)}
+  catch(e){last=e;console.warn('GitHub download attempt '+(a+1)+' failed for '+name+' at '+part.n+' bytes:',e);
+   if(/Unauthorized|not found/.test(e.message))throw e;
+   if(/416/.test(e.message)){part.ch=[];part.n=0}
+   await sleep(1500*(a+1))}}
+ throw last}
+async function ghGet(name,cb){try{return await ghChunked(name,cb)}catch(e){if(e.fatal)throw e;console.warn('chunked download failed, using fallback routes:',e);return await ghGetOld(name,cb)}}
+const ghSizes={},ghShas={};
+const dbO=()=>new Promise((res,rej)=>{const q=indexedDB.open('anamorph_lib',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+const dbGet=async k=>{const d=await dbO();return new Promise((res,rej)=>{const r=d.transaction('f').objectStore('f').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})};
+const dbPut=async(k,v)=>{const d=await dbO();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+
+const ghPartNames=nm=>Object.keys(ghSizes).filter(n=>n.startsWith(nm+'.part')&&/^\d{3}$/.test(n.slice(nm.length+5))).sort();
+const ghEffSha=nm=>{const p=ghPartNames(nm);return p.length?p.map(n=>ghShas[n]).join('+'):ghShas[nm]};
+const ghTotal=nm=>{const p=ghPartNames(nm);return p.length?p.reduce((a,n)=>a+(ghSizes[n]||0),0):(ghSizes[nm]||0)};
+async function ghGetParts(nm,cb,pc){const ps=ghPartNames(nm),tot=ghTotal(nm),bufs=[];let done=0;
+ for(const pn of ps){let b=await pc.get(pn,ghShas[pn]);
+  if(!b){const base=done;b=await ghGet(pn,l=>cb(base+l,tot));await pc.put(pn,ghShas[pn],b)}
+  done+=b.byteLength;cb(done,tot);bufs.push(b)}
+ const o=new Uint8Array(done);let p=0;for(const b of bufs){o.set(new Uint8Array(b),p);p+=b.byteLength}return o.buffer}
+
+let ghSeq=0,ghBusy=false,ghPend=false,ghLoaded=false;
+async function ghCheck(){
+ const t=ghTok(),q=++ghSeq;
+ if(!t){ghBadge('');ghSt('Enter the token to load the object library from GitHub.');$('ghp').open=true;return false}
+ ghBadge('checking...');
+ let m;try{const r=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO,{headers:{Authorization:'Bearer '+t,Accept:'application/vnd.github+json'}});
+  m=r.ok?null:r.status==401?'Unauthorized - invalid or expired token':r.status==404?'Token has no access to the '+GH_REPO+' repo':r.status==403?'Forbidden - token permissions insufficient or rate limited':'GitHub error '+r.status}catch(e){m=e.message||'network error'}
+ if(q!=ghSeq)return false;
+ if(m){ghBadge('check token','err');ghSt(m,'err');$('ghp').open=true;return false}
+ ghBadge('valid');return true}
+async function ghLoad(force){
+ if(!ghTok())return;
+ if(ghBusy){ghPend=true;return}
+ if(ghLoaded&&!force)return;
+ ghBusy=true;
+ try{
+  ghSt('Checking library...');pbInit();let listed=false;const warn=[];let nCached=0;
+  try{const r=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/?ref='+encodeURIComponent(GH_BRANCH),{headers:{Authorization:'Bearer '+ghTok(),Accept:'application/vnd.github+json'}});
+   if(r.ok){(await r.json()).forEach(f=>{ghSizes[f.name]=f.size;ghShas[f.name]=f.sha});listed=true}}catch(e){}
+  const pc={get:async(pn,sha)=>{if(force)return null;try{const h=await dbGet(pn);if(h&&h.blob&&h.sha===sha)return await h.blob.arrayBuffer()}catch(e){}return null},put:(pn,sha,b)=>dbPut(pn,{sha,blob:new Blob([b])}).catch(()=>{})};
+  const get=async k=>{const nm=GH_FILES[k];pbSet(k,0,ghTotal(nm));
+   if(!force){const have=await DB.get(k);
+    if(have&&(!listed||(await DB.get('sha:'+k))===ghEffSha(nm))){const n=have.byteLength!==undefined?have.byteLength:have.length;pbSet(k,n,n,'ok');$('pb_'+k).querySelector('.v').textContent+=' (cached)';nCached++;return{k,cached:true}}}
+   try{const b=ghPartNames(nm).length?await ghGetParts(nm,(l,t)=>pbSet(k,l,t),pc):await(async()=>{const h=await pc.get(nm,ghShas[nm]);if(h)return h;const d=await ghGet(nm,(l,t)=>pbSet(k,l,t));if(ghShas[nm])pc.put(nm,ghShas[nm],d);return d})();pbSet(k,b.byteLength,b.byteLength,'ok');return{k,b}}catch(e){pbSet(k,0,0,'err');throw e}};
+  const opt=k=>get(k).catch(e=>{warn.push(e.message);return null});
+  const res=[];res.push(await get('lib'));res.push(await opt('msh'));res.push(await opt('txf'));
+  for(const x of res){if(!x)continue;const k=x.k,sh=ghEffSha(GH_FILES[k]);
+   if(x.cached){if(!ghApplied[k]){const v=await DB.get(k);if(k=='lib')setLib(JSON.parse(v));else if(k=='msh')setMsh(v);else setTx(v);ghApplied[k]=1}continue}
+   if(k=='lib'){const t=new TextDecoder().decode(x.b);setLib(JSON.parse(t));await DB.put('lib',t)}
+   else if(k=='msh'){setMsh(x.b);await DB.put('msh',x.b)}
+   else{setTx(x.b);await DB.put('txf',x.b)}
+   if(sh)await DB.put('sha:'+k,sh);ghApplied[k]=1}
+  ghLoaded=true;
+  const mb=n=>n?(n/1e6).toFixed(1)+' MB':'missing';
+  ghSt((nCached==3?'Loaded from browser cache (unchanged on GitHub): ':'Loaded: ')+'library '+mb(ghSizes[GH_FILES.lib])+', meshes '+mb(ghSizes[GH_FILES.msh])+', textures '+mb(ghSizes[GH_FILES.txf])+(warn.length?' | '+warn.join('; '):''),warn.length?'err':'ok');
+  report();
+  if(!warn.length)$('ghp').open=false;
+ }catch(e){ghSt('Library load failed: '+(e.message||'network error'),'err');$('ghp').open=true}
+ finally{ghBusy=false;if(ghPend){ghPend=false;ghLoad()}}}
+(async()=>{
+ await RESTORED;
+ try{$('ghtok').value=localStorage.getItem(LS_TOK)||''}catch(e){}
+ let tm2,last=ghTok();
+ const onTok=async()=>{try{localStorage.setItem(LS_TOK,ghTok())}catch(e){}
+  const changed=ghTok()!=last;last=ghTok();if(changed)ghLoaded=false;
+  if(await ghCheck())ghLoad()};
+ $('ghtok').addEventListener('change',onTok);
+ $('ghtok').addEventListener('input',()=>{clearTimeout(tm2);tm2=setTimeout(onTok,700)});
+ $('ghre').onclick=async()=>{if(!ghTok()){ghSt('Enter the token first','err');return}if(await ghCheck())ghLoad(true)};
+ if(ghTok())onTok();
+})();
+</script></body></html>

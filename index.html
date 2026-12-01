@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V11</title><style>
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V12</title><style>
 *{box-sizing:border-box;border-radius:2px}
 body{margin:0;height:100vh;display:flex;background:#0c120b;color:#d6d2b0;font:12px/1.4 Consolas,monospace}
 aside{width:310px;flex:none;transition:width .2s,padding .2s;overflow-y:auto;background:#121a10;border-right:1px solid #2b3a26;padding:8px}
@@ -35,7 +35,7 @@ const CAM={x:0,y:2,z:0,yaw:0,pitch:0,fov:55},SC=new Map(),st=t=>$('st').textCont
 function fit(c){c.width=c.clientWidth;c.height=c.clientHeight;return c.getContext('2d')}
 
 const GHP='<details id=ghp open><summary>GitHub access <span id=ghbadge></span></summary><label>Anamorph repo token</label><input type=password id=ghtok placeholder="ghp_... / github_pat_..." autocomplete=off style="width:100%"><p class=h id=ghst>Enter the token to load the object library from GitHub.</p><div id=ghpb></div><button class=s id=ghre>Reload library from GitHub</button><p class=h>The token and library files are cached in this browser; files are only re-downloaded when they change on GitHub (or press Reload). Fine-grained tokens need read access to the Anamorph repo (Contents: read).</p></details>';
-$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V11</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
+$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V12</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
 '<h3>Files</h3><label>Placement JSON ({"Objects":[...]})</label><input type=file id=js accept=".json">'+
 '<button class=s id=forget>Forget remembered library</button>'+
 '<h3>View</h3><label>Field of view<input type=number id=fov value=55 step=1></label><label>Eye height (Spot view)<input type=number id=eh value=1.7 step=.05></label><label>Ignore JSON scale (test)<input type=checkbox id=ig></label><label title="Draws each model origin with its X (red), Y up (green) and Z (blue) axes, and a yellow cross at the position written in the JSON">Show origins + axes<input type=checkbox id=og></label><label title="Draws the ground grid. Lines behind objects are hidden by them">Show grid<input type=checkbox id=gg checked></label><label title="Fills the ground plane with a solid colour (objects below ground level are hidden by it)">Solid floor<input type=checkbox id=gf></label><label>Floor colour<input type=color id=gfc value="#3a4a33"></label><label title="The library meshes come from the map editor, which stores them with Z negated compared with the game. Untick to compare">Mirror mesh Z (editor to game)<input type=checkbox id=mz checked></label><label title="Hides objects whose classname is not in the library (they otherwise show as magenta boxes)">Hide missing objects<input type=checkbox id=hm></label>'+
@@ -117,7 +117,7 @@ function setLib(J){LIB=(J.objects||[]).filter(o=>o&&o.dims&&o.classname);LK=new 
 PAL=((J.meta&&J.meta.palette)||[]).map(h=>[parseInt(h.slice(1,3),16),parseInt(h.slice(3,5),16),parseInt(h.slice(5,7),16)]);GLM.clear();TX.clear();SC.clear();rebuild()}
 function setMsh(b){MB=b;GLM.clear();render();report()}
 function setTx(b){TB=b;TX.clear();render();report()}
-function loadPlace(J,name){const a=listOf(J);if(!a||!a.length){st(name+': no object list found (expected {"Objects":[{"name","pos","ypr","scale"}]})');return}RAW=a;RAWNAME=name;FRESH=1;rebuild()}
+function loadPlace(J,name){const a=listOf(J);if(!a||!a.length){st(name+': no object list found (expected {"Objects":[{"name","pos","ypr","scale"}]})');return}P=[];SPOT=null;MISS=new Map();SKIP=0;for(const x in K)delete K[x];RAW=a;RAWNAME=name;FRESH=1;rebuild()}
 async function take(files){for(const f of files){const n=f.name.toLowerCase();
 if(n.endsWith('.bin')){const b=await f.arrayBuffer();if(/tex/.test(n)){setTx(b);DB.put('txf',b);DB.put('sha:txf','');ghApplied.txf=1}else if(/mesh/.test(n)){setMsh(b);DB.put('msh',b);DB.put('sha:msh','');ghApplied.msh=1}else st('Unknown .bin file '+f.name+' (the name should contain "mesh" or "texture")');continue}
 if(n.endsWith('.json')||f.type=='application/json'){const t=await f.text();let J;try{J=JSON.parse(t)}catch(e){st('Not valid JSON: '+f.name+' ('+e.message+')');continue}
@@ -155,7 +155,10 @@ if(o.unknown){g.fillStyle='#c0408a';g.fillRect(x,y,w,h)}else if(o.sil)g.drawImag
 d.appendChild(cv);const t=document.createElement('div');t.textContent=n.replace(/^(Land_|StaticObj_)/,'')+' x'+c+(o.unknown?' | MISSING':'');t.title=n;if(o.unknown)t.style.color='#e0609a';d.appendChild(t);el.appendChild(d)}}
 function cen(){if(!P.length)return[0,5,0];const a=[0,0,0];P.forEach(p=>{a[0]+=p.q[0];a[1]+=p.q[1];a[2]+=p.q[2]});return a.map(v=>v/P.length)}
 function bnd(){const c=cen();let R=1;for(const p of P)R=Math.max(R,Math.hypot(p.q[0]-c[0],p.q[1]-c[1],p.q[2]-c[2]));return{c,R}}
-function setView(m){const{c,R}=bnd(),d=Math.max(8,R/Math.tan(CAM.fov*Math.PI/360)*1.05);
+function fitBnd(){if(!P.length)return{c:[0,5,0],R:1};const med=a=>{const s=[...a].sort((x,y)=>x-y),h=s.length>>1;return s.length%2?s[h]:(s[h-1]+s[h])/2},
+c=[0,1,2].map(i=>med(P.map(p=>p.q[i]))),ds=P.map(p=>Math.hypot(p.q[0]-c[0],p.q[1]-c[1],p.q[2]-c[2])+(p.lw||0)/2).sort((a,b)=>a-b);
+return{c,R:Math.max(1,P.length<10?ds[ds.length-1]:ds[Math.min(ds.length-1,Math.floor(ds.length*.9))])}}
+function setView(m){const{c,R}=fitBnd(),d=Math.max(3,R/Math.tan(CAM.fov*Math.PI/360)*1.05);
 if(m=='spot'){if(!SPOT)return;look(SPOT[0],SPOT[1]+N('eh',1.7),SPOT[2],c)}
 else if(m=='side')look(c[0]+d,c[1],c[2],c);
 else if(m=='top'){CAM.x=c[0];CAM.y=c[1]+d;CAM.z=c[2];CAM.yaw=0;CAM.pitch=-1.55}
