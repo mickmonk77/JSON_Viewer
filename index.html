@@ -1,4 +1,4 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V8</title><style>
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Anamorphic JSON Viewer V9</title><style>
 *{box-sizing:border-box;border-radius:2px}
 body{margin:0;height:100vh;display:flex;background:#0c120b;color:#d6d2b0;font:12px/1.4 Consolas,monospace}
 aside{width:310px;flex:none;transition:width .2s,padding .2s;overflow-y:auto;background:#121a10;border-right:1px solid #2b3a26;padding:8px}
@@ -35,7 +35,7 @@ const CAM={x:0,y:2,z:0,yaw:0,pitch:0,fov:55},SC=new Map(),st=t=>$('st').textCont
 function fit(c){c.width=c.clientWidth;c.height=c.clientHeight;return c.getContext('2d')}
 
 const GHP='<details id=ghp open><summary>GitHub access <span id=ghbadge></span></summary><label>Anamorph repo token</label><input type=password id=ghtok placeholder="ghp_... / github_pat_..." autocomplete=off style="width:100%"><p class=h id=ghst>Enter the token to load the object library from GitHub.</p><div id=ghpb></div><button class=s id=ghre>Reload library from GitHub</button><p class=h>The token and library files are cached in this browser; files are only re-downloaded when they change on GitHub (or press Reload). Fine-grained tokens need read access to the Anamorph repo (Contents: read).</p></details>';
-$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V8</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
+$('side').innerHTML='<b style="color:#c8963c;letter-spacing:.12em">ANAMORPHIC JSON VIEWER V9</b><p class=h>Drop a sculpture JSON anywhere on this window. The library loads from GitHub with your token (only changed files are re-downloaded) and is remembered in this browser.</p>'+GHP+
 '<h3>Files</h3><label>Placement JSON ({"Objects":[...]})</label><input type=file id=js accept=".json">'+
 '<button class=s id=forget>Forget remembered library</button>'+
 '<h3>View</h3><label>Field of view<input type=number id=fov value=55 step=1></label><label>Eye height (Spot view)<input type=number id=eh value=1.7 step=.05></label><label>Ignore JSON scale (test)<input type=checkbox id=ig></label><label title="Draws each model origin with its X (red), Y up (green) and Z (blue) axes, and a yellow cross at the position written in the JSON">Show origins + axes<input type=checkbox id=og></label><label title="The library meshes come from the map editor, which stores them with Z negated compared with the game. Untick to compare">Mirror mesh Z (editor to game)<input type=checkbox id=mz checked></label><label title="Hides objects whose classname is not in the library (they otherwise show as magenta boxes)">Hide missing objects<input type=checkbox id=hm></label>'+
@@ -251,6 +251,10 @@ async function ghGetOld(name,cb){const part={ch:[],n:0},sleep=ms=>new Promise(r=
  throw last}
 async function ghGet(name,cb){try{return await ghChunked(name,cb)}catch(e){if(e.fatal)throw e;console.warn('chunked download failed, using fallback routes:',e);return await ghGetOld(name,cb)}}
 const ghSizes={},ghShas={};
+const dbO=()=>new Promise((res,rej)=>{const q=indexedDB.open('anamorph_lib',1);q.onupgradeneeded=()=>q.result.createObjectStore('f');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)});
+const dbGet=async k=>{const d=await dbO();return new Promise((res,rej)=>{const r=d.transaction('f').objectStore('f').get(k);r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})};
+const dbPut=async(k,v)=>{const d=await dbO();return new Promise((res,rej)=>{const t=d.transaction('f','readwrite');t.objectStore('f').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+
 const ghPartNames=nm=>Object.keys(ghSizes).filter(n=>n.startsWith(nm+'.part')&&/^\d{3}$/.test(n.slice(nm.length+5))).sort();
 const ghEffSha=nm=>{const p=ghPartNames(nm);return p.length?p.map(n=>ghShas[n]).join('+'):ghShas[nm]};
 const ghTotal=nm=>{const p=ghPartNames(nm);return p.length?p.reduce((a,n)=>a+(ghSizes[n]||0),0):(ghSizes[nm]||0)};
@@ -279,11 +283,11 @@ async function ghLoad(force){
   ghSt('Checking library...');pbInit();let listed=false;const warn=[];let nCached=0;
   try{const r=await fetch('https://api.github.com/repos/'+GH_OWNER+'/'+GH_REPO+'/contents/?ref='+encodeURIComponent(GH_BRANCH),{headers:{Authorization:'Bearer '+ghTok(),Accept:'application/vnd.github+json'}});
    if(r.ok){(await r.json()).forEach(f=>{ghSizes[f.name]=f.size;ghShas[f.name]=f.sha});listed=true}}catch(e){}
-  const pc={get:async(pn,sha)=>{if(force)return null;try{const h=await DB.get('part:'+pn);if(h&&h.sha===sha&&h.b)return h.b}catch(e){}return null},put:async(pn,sha,b)=>{try{await DB.put('part:'+pn,{sha,b})}catch(e){}}};
+  const pc={get:async(pn,sha)=>{if(force)return null;try{const h=await dbGet(pn);if(h&&h.blob&&h.sha===sha)return await h.blob.arrayBuffer()}catch(e){}return null},put:(pn,sha,b)=>dbPut(pn,{sha,blob:new Blob([b])}).catch(()=>{})};
   const get=async k=>{const nm=GH_FILES[k];pbSet(k,0,ghTotal(nm));
    if(!force){const have=await DB.get(k);
     if(have&&(!listed||(await DB.get('sha:'+k))===ghEffSha(nm))){const n=have.byteLength!==undefined?have.byteLength:have.length;pbSet(k,n,n,'ok');$('pb_'+k).querySelector('.v').textContent+=' (cached)';nCached++;return{k,cached:true}}}
-   try{const b=ghPartNames(nm).length?await ghGetParts(nm,(l,t)=>pbSet(k,l,t),pc):await ghGet(nm,(l,t)=>pbSet(k,l,t));pbSet(k,b.byteLength,b.byteLength,'ok');return{k,b}}catch(e){pbSet(k,0,0,'err');throw e}};
+   try{const b=ghPartNames(nm).length?await ghGetParts(nm,(l,t)=>pbSet(k,l,t),pc):await(async()=>{const h=await pc.get(nm,ghShas[nm]);if(h)return h;const d=await ghGet(nm,(l,t)=>pbSet(k,l,t));if(ghShas[nm])pc.put(nm,ghShas[nm],d);return d})();pbSet(k,b.byteLength,b.byteLength,'ok');return{k,b}}catch(e){pbSet(k,0,0,'err');throw e}};
   const opt=k=>get(k).catch(e=>{warn.push(e.message);return null});
   const res=[];res.push(await get('lib'));res.push(await opt('msh'));res.push(await opt('txf'));
   for(const x of res){if(!x)continue;const k=x.k,sh=ghEffSha(GH_FILES[k]);
@@ -291,7 +295,7 @@ async function ghLoad(force){
    if(k=='lib'){const t=new TextDecoder().decode(x.b);setLib(JSON.parse(t));await DB.put('lib',t)}
    else if(k=='msh'){setMsh(x.b);await DB.put('msh',x.b)}
    else{setTx(x.b);await DB.put('txf',x.b)}
-   if(sh)await DB.put('sha:'+k,sh);for(const pn of ghPartNames(GH_FILES[k]))await DB.put('part:'+pn,'');ghApplied[k]=1}
+   if(sh)await DB.put('sha:'+k,sh);ghApplied[k]=1}
   ghLoaded=true;
   const mb=n=>n?(n/1e6).toFixed(1)+' MB':'missing';
   ghSt((nCached==3?'Loaded from browser cache (unchanged on GitHub): ':'Loaded: ')+'library '+mb(ghSizes[GH_FILES.lib])+', meshes '+mb(ghSizes[GH_FILES.msh])+', textures '+mb(ghSizes[GH_FILES.txf])+(warn.length?' | '+warn.join('; '):''),warn.length?'err':'ok');
